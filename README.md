@@ -48,8 +48,19 @@ what makes it "real time".
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
 | `@dldc/sync/shared`      | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC)             |
 | `@dldc/sync/server`      | `createStore` — the authoritative store with reducer + rsync + dispatch                        |
+| `@dldc/sync/client/common` | Environment-agnostic public client surface: `CommonClient`, `assertOk`, `UnauthorizedError` and its public data types |
+| `@dldc/sync/client/common/internal` | Environment-agnostic internals: engine core, store, outbox, sender, syncer, dispatcher, API client and init |
 | `@dldc/sync/client/browser` | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
 | `@dldc/sync/client/node` | `createNodeClient` — the same engine in-process, backed by filesystem storage                   |
+
+`@dldc/sync/client/common` holds the parts of the client that do not depend on a
+runtime: the shared `CommonClient` interface, `assertOk`/`UnauthorizedError`, and
+the public client data types. `@dldc/sync/client/common/internal` exposes the
+environment-agnostic building blocks (engine, state, dispatcher, init, outbox,
+sender, store, syncer and API client) for hosts that wire their own storage,
+lock and transport. The browser and node entries re-export both surfaces, so
+`@dldc/sync/client/browser` and `@dldc/sync/client/node` remain supersets that
+also carry their runtime-specific APIs.
 
 ## Getting started
 

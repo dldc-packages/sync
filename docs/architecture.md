@@ -42,14 +42,20 @@ The client code separates these concerns into two folders:
 - `src/client/common/` — environment-agnostic code: the `CommonClient` surface,
   snapshot/subscription/ready/dispatch bookkeeping, the engine core, the storage
   interface, store, outbox, sender, syncer, dispatcher, API client and init.
-  Storage, locking and the online check are injected.
+  Storage, locking and the online check are injected. Published as
+  `@dldc/sync/client/common` (public surface) and
+  `@dldc/sync/client/common/internal` (environment-agnostic internals).
 - `src/client/browser/` — browser-only code: the OPFS storage implementation,
   the `navigator.locks` wrapper, capability checks, the worker engine and the
-  `createBrowserClient` postMessage transport.
+  `createBrowserClient` postMessage transport. Published as
+  `@dldc/sync/client/browser` and `@dldc/sync/client/browser/internal`; both
+  re-export the corresponding `client/common` surface.
 - `src/client/node/` — Node-only code: filesystem `Storage` (atomic writes),
   an in-process promise-mutex `Lock`, and `createNodeClient`, which runs the
   shared engine in-process with no worker and wires its callbacks directly into
-  the shared client-state bookkeeping.
+  the shared client-state bookkeeping. Published as `@dldc/sync/client/node`
+  and `@dldc/sync/client/node/internal`; both re-export the corresponding
+  `client/common` surface.
 
 The Node client keeps the same three-file model as OPFS, in a directory on
 disk. `refresh()`/`forceRefresh()` there use the engine's `restart()`: abort the

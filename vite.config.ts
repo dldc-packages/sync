@@ -51,6 +51,8 @@ export default defineConfig({
   // package.json so every public subpath has its own emitted module + types.
   pack: {
     entry: {
+      "client/common": "src/client/common/index.ts",
+      "client/common/internal": "src/client/common/internal.ts",
       "client/browser": "src/client/browser/index.ts",
       "client/browser/internal": "src/client/browser/internal.ts",
       "client/node": "src/client/node/index.ts",

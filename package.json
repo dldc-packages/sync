@@ -19,6 +19,14 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./client/common": {
+      "types": "./dist/client/common.d.mts",
+      "default": "./dist/client/common.mjs"
+    },
+    "./client/common/internal": {
+      "types": "./dist/client/common/internal.d.mts",
+      "default": "./dist/client/common/internal.mjs"
+    },
     "./client/browser": {
       "types": "./dist/client/browser.d.mts",
       "default": "./dist/client/browser.mjs"
