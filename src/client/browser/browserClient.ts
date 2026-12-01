@@ -218,13 +218,13 @@ export function createBrowserClient<Action, Context>({
   }
 }
 
-/** @deprecated Use `BrowserClient` from `@dldc/sync/client`. */
+/** @deprecated Use `BrowserClient` from `@dldc/sync/client/browser`. */
 export type WorkerClient<Action, Context> = BrowserClient<Action, Context>;
 
 /** @deprecated Use `TBrowserClientParams`. */
 export type TWorkerClientParams<Action, Context> = TBrowserClientParams<Action, Context>;
 
-/** @deprecated Use `createBrowserClient` from `@dldc/sync/client`. */
+/** @deprecated Use `createBrowserClient` from `@dldc/sync/client/browser`. */
 export const createWorkerClient: typeof createBrowserClient = createBrowserClient;
 
 let forceReloading = false;

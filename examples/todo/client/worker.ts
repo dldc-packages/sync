@@ -1,4 +1,4 @@
-import { createWorkerEngine } from "../../../src/client.ts";
+import { createWorkerEngine } from "../../../src/client/browser/index.ts";
 import { derive, reducer, restoreAction } from "../shared.ts";
 import type { Action, Context } from "../shared.ts";
 

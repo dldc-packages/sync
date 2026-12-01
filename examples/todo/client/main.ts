@@ -1,4 +1,4 @@
-import { createBrowserClient } from "../../../src/client.ts";
+import { createBrowserClient } from "../../../src/client/browser/index.ts";
 import type { Action, Context, TodoDerived, TodoState } from "../shared.ts";
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {

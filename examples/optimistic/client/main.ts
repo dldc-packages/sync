@@ -1,4 +1,4 @@
-import { createBrowserClient } from "../../../src/client.ts";
+import { createBrowserClient } from "../../../src/client/browser/index.ts";
 import type { Action, Context, Task, TaskState } from "../shared.ts";
 import { applyOptimisticToggle } from "./optimistic.ts";
 

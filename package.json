@@ -19,17 +19,21 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./client": {
-      "types": "./dist/client.d.mts",
-      "default": "./dist/client.mjs"
+    "./client/browser": {
+      "types": "./dist/client/browser.d.mts",
+      "default": "./dist/client/browser.mjs"
     },
-    "./client/internal": {
-      "types": "./dist/client/internal.d.mts",
-      "default": "./dist/client/internal.mjs"
+    "./client/browser/internal": {
+      "types": "./dist/client/browser/internal.d.mts",
+      "default": "./dist/client/browser/internal.mjs"
     },
     "./client/node": {
       "types": "./dist/client/node.d.mts",
       "default": "./dist/client/node.mjs"
+    },
+    "./client/node/internal": {
+      "types": "./dist/client/node/internal.d.mts",
+      "default": "./dist/client/node/internal.mjs"
     },
     "./server": {
       "types": "./dist/server.d.mts",

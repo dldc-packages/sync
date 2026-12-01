@@ -48,7 +48,7 @@ what makes it "real time".
 | ------------------------ | ---------------------------------------------------------------------------------------------- |
 | `@dldc/sync/shared`      | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC)             |
 | `@dldc/sync/server`      | `createStore` — the authoritative store with reducer + rsync + dispatch                        |
-| `@dldc/sync/client`      | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
+| `@dldc/sync/client/browser` | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
 | `@dldc/sync/client/node` | `createNodeClient` — the same engine in-process, backed by filesystem storage                   |
 
 ## Getting started
@@ -153,7 +153,7 @@ local reducer, and the sync/send loops). The main thread talks to it through
 
 ```ts
 // worker.ts
-import { createWorkerEngine } from "@dldc/sync/client";
+import { createWorkerEngine } from "@dldc/sync/client/browser";
 const engine = createWorkerEngine<Action, Context>({
   // wire the transport yourself: forward `transfer` — the engine hands you the
   // state buffers of `Ready`/`State` messages so they're transferred, not cloned.
@@ -191,7 +191,7 @@ defaults to `same-origin` while dispatch sends `include`).
 
 ```ts
 // main.ts
-import { createBrowserClient } from "@dldc/sync/client";
+import { createBrowserClient } from "@dldc/sync/client/browser";
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
