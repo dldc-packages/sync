@@ -53,6 +53,7 @@ export default defineConfig({
     entry: {
       client: "src/client.ts",
       "client/internal": "src/client/internal.ts",
+      "client/node": "src/client/node/index.ts",
       server: "src/server.ts",
       "server/internal": "src/server/internal.ts",
       shared: "src/shared.ts",

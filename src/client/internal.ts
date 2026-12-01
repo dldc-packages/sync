@@ -52,7 +52,7 @@ export {
   type Store,
   type StoreParams,
 } from "./common/store.ts";
-export { createSyncer, type SyncerParams } from "./common/syncer.ts";
+export { createSyncer, type Syncer, type SyncerParams } from "./common/syncer.ts";
 export type { OutboxAction } from "./common/types.ts";
 export {
   createWorkerEngine,

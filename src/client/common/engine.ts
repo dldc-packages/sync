@@ -6,7 +6,7 @@ import type {
   TRestoreContext,
   TSanitizeContext,
 } from "../../shared/types.ts";
-import { createApiClient } from "./api.ts";
+import { createApiClient, type ApiClient } from "./api.ts";
 import { createDispatcher, type Dispatcher } from "./dispatcher.ts";
 import { init } from "./init.ts";
 import { createSender } from "./sender.ts";
@@ -18,7 +18,7 @@ import type {
   TDebugState,
 } from "./storage.ts";
 import { createStore, type Lock, type Store } from "./store.ts";
-import { createSyncer } from "./syncer.ts";
+import { createSyncer, type Syncer } from "./syncer.ts";
 
 /** The first snapshot the core emits after a successful startup. */
 export interface EngineReadySnapshot<Context> {
@@ -113,6 +113,19 @@ export interface ClientEngine {
   refresh(): Promise<void>;
   /** Force-refresh the store (does not reload a page). */
   forceRefresh(): Promise<void>;
+  /**
+   * Abort the current sync stream, drop the in-memory committed content (and
+   * the persisted state file) while keeping the outbox, then open a fresh sync
+   * connection. The new connection sends an empty signature, so the server
+   * answers with a full InitialPatch — this is the in-process equivalent of the
+   * browser's page reload and is how the Node client makes `refresh()` really
+   * refetch instead of staying on its stale signature.
+   *
+   * A no-op before the engine started, after `stop()`, or after the session
+   * expired. Waits for the old sync loop to end before resetting the store, so
+   * an in-flight patch cannot land on the fresh connection.
+   */
+  restart(): Promise<void>;
   forceRecomputeDerived(): Promise<void>;
   /** Re-read storage after another tab's dispatch (BrowserClient only). */
   refreshFromPeers(): Promise<void>;
@@ -145,9 +158,12 @@ export function createClientEngine<Action, Context>({
   onInitFailed,
   onDispatched,
 }: ClientEngineParams<Action, Context>): ClientEngine {
-  const syncController = new AbortController();
+  let syncController = new AbortController();
 
   let store: Store | null = null;
+  let apiClient: ApiClient | null = null;
+  let clientId: string | null = null;
+  let syncer: Syncer | null = null;
   let dispatcher: Dispatcher | null = null;
   let debugState: TDebugState = { outboxCount: 0, errors: [] };
   let sessionExpired = false;
@@ -162,6 +178,7 @@ export function createClientEngine<Action, Context>({
     clearAllErrors,
     refresh,
     forceRefresh,
+    restart,
     forceRecomputeDerived,
     refreshFromPeers,
   };
@@ -180,6 +197,21 @@ export function createClientEngine<Action, Context>({
     if (stopped) return;
     stopped = true;
     syncController.abort();
+  }
+
+  async function restart(): Promise<void> {
+    if (!started || stopped || sessionExpired || store === null) return;
+    const currentController = syncController;
+    currentController.abort();
+    // Wait for the old sync loop to finish its in-flight patch (if any) before
+    // resetting the store: otherwise a patch from the connection being torn
+    // down could apply after the reset and re-install stale content.
+    await syncer?.done;
+    if (stopped || sessionExpired) return;
+    await store.resetServerState();
+    if (stopped || sessionExpired) return;
+    syncController = new AbortController();
+    startLoops();
   }
 
   async function dispatch(action: SanitizedAction, dispatchId?: number): Promise<boolean> {
@@ -222,6 +254,56 @@ export function createClientEngine<Action, Context>({
     sessionExpired = true;
     syncController.abort();
     onSessionExpired?.();
+  }
+
+  /**
+   * (Re)create the sender, syncer and dispatcher around the current store and
+   * controller. `clientId`/`apiClient`/`store` must already be initialized.
+   */
+  function startLoops(): void {
+    if (store === null || apiClient === null || clientId === null) return;
+    const localStore = store;
+    const signal = syncController.signal;
+
+    const sender = createSender({
+      apiClient,
+      clientId,
+      store: localStore,
+      signal,
+      sendLockName,
+      lock,
+      onExhausted: (action) => {
+        void handleError(
+          localStore,
+          "Send",
+          `Failed to send action after retries (ts: ${action.ts})`,
+          action.ts,
+        );
+      },
+      onUnauthorized: handleSessionExpired,
+    });
+
+    syncer = createSyncer({
+      signal,
+      clientId,
+      store: localStore,
+      apiClient,
+      onPatchError: (version, error) => {
+        void handleError(localStore, "Sync", error, version);
+      },
+    });
+
+    dispatcher = createDispatcher({
+      store: localStore,
+      sender,
+      signal,
+      onDispatchError: (error: unknown) => {
+        void handleError(localStore, "Dispatch", error);
+      },
+      onDispatched: () => {
+        onDispatched?.();
+      },
+    });
   }
 
   function updateDebugState(state: TDebugState): void {
@@ -285,19 +367,20 @@ export function createClientEngine<Action, Context>({
       derive: loadedDerive,
       state,
       context: sanitizedContext,
-      clientId,
+      clientId: loadedClientId,
       outbox,
       errors,
       serverVersion,
       derived: initialDerived,
     } = initState;
 
+    clientId = loadedClientId;
     const context = restoreContext(sanitizedContext._context);
 
     // Initialize debug state from the loaded storage bookkeeping
     debugState = { outboxCount: outbox.length, errors };
 
-    const apiClient = createApiClient({
+    apiClient = createApiClient({
       syncPath,
       dispatchPath,
       headers,
@@ -332,45 +415,7 @@ export function createClientEngine<Action, Context>({
     });
     const localStore = store;
 
-    const sender = createSender({
-      apiClient,
-      clientId,
-      store: localStore,
-      signal: syncController.signal,
-      sendLockName,
-      lock,
-      onExhausted: (action) => {
-        void handleError(
-          localStore,
-          "Send",
-          `Failed to send action after retries (ts: ${action.ts})`,
-          action.ts,
-        );
-      },
-      onUnauthorized: handleSessionExpired,
-    });
-
-    createSyncer({
-      signal: syncController.signal,
-      clientId,
-      store: localStore,
-      apiClient,
-      onPatchError: (version, error) => {
-        void handleError(localStore, "Sync", error, version);
-      },
-    });
-
-    dispatcher = createDispatcher({
-      store: localStore,
-      sender,
-      signal: syncController.signal,
-      onDispatchError: (error: unknown) => {
-        void handleError(localStore, "Dispatch", error);
-      },
-      onDispatched: () => {
-        onDispatched?.();
-      },
-    });
+    startLoops();
 
     const readyDerived = localStore.getDerived();
     const readyContent = localStore.getState();

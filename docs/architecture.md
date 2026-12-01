@@ -46,6 +46,17 @@ The client code separates these concerns into two folders:
 - `src/client/browser/` — browser-only code: the OPFS storage implementation,
   the `navigator.locks` wrapper, capability checks, the worker engine and the
   `createBrowserClient` postMessage transport.
+- `src/client/node/` — Node-only code: filesystem `Storage` (atomic writes),
+  an in-process promise-mutex `Lock`, and `createNodeClient`, which runs the
+  shared engine in-process with no worker and wires its callbacks directly into
+  the shared client-state bookkeeping.
+
+The Node client keeps the same three-file model as OPFS, in a directory on
+disk. `refresh()`/`forceRefresh()` there use the engine's `restart()`: abort the
+sync stream, wait for the old sync loop to end, drop the committed content
+(clearing the outbox and errors too for `forceRefresh`), then reconnect with an
+empty signature so the server sends a full `InitialPatch`. That replaces the
+browser's page reload without adding any browser machinery to the shared core.
 
 ## The data model
 

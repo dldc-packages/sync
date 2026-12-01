@@ -61,6 +61,16 @@ export interface Store {
     clientLastApplied: string | null,
   ): Promise<void>;
   refreshFromOpfs(): Promise<void>;
+  /**
+   * Drop the in-memory committed content and derived, and clear the persisted
+   * state/version, keeping the outbox. Used by hosts that can restart their
+   * network connection in place (the Node client): the next sync connection
+   * then sends an empty signature and receives a fresh full InitialPatch.
+   *
+   * Emits the resulting (outbox-only) live snapshot so subscribers never keep
+   * showing content the store no longer has.
+   */
+  resetServerState(): Promise<void>;
 
   // Outbox persistence, used by the sender (also under the lock).
   getNextUnsent(): Promise<SanitizedOutboxAction | null>;
@@ -135,6 +145,7 @@ export function createStore<Action, Context>({
     applyPatch,
     dispatch,
     refreshFromOpfs,
+    resetServerState,
     getNextUnsent,
     markOutboxAsSent,
     getDebugState,
@@ -250,6 +261,27 @@ export function createStore<Action, Context>({
     });
 
     applyStateChange(result.serverContent, result.serverVersion, result.outbox);
+  }
+
+  async function resetServerState(): Promise<void> {
+    const result = await runInLock(async () => {
+      const meta = await storage.readMeta();
+      meta.serverVersion = null;
+      await storage.writeMeta(meta);
+      await storage.deleteState();
+      serverState = new Uint8Array(0);
+      serverVersion = null;
+      serverDerived = derive(serverState, EMPTY_DERIVED);
+      return { outbox: meta.outbox };
+    });
+
+    // Rebuild the live (outbox) view on top of the now-empty committed content
+    // and emit it, so every snapshot the host sees is coherent with the reset.
+    outboxStore.setOutbox(result.outbox);
+    const rebased = rebase(serverState, outboxStore.getOutbox(), serverDerived);
+    localState = rebased.state;
+    localDerived = rebased.derived;
+    emit();
   }
 
   /**

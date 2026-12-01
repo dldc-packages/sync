@@ -27,6 +27,10 @@
       "types": "./dist/client/internal.d.mts",
       "default": "./dist/client/internal.mjs"
     },
+    "./client/node": {
+      "types": "./dist/client/node.d.mts",
+      "default": "./dist/client/node.mjs"
+    },
     "./server": {
       "types": "./dist/server.d.mts",
       "default": "./dist/server.mjs"

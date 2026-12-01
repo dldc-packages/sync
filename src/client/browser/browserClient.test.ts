@@ -1,4 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  expectCommitEventOrder,
+  expectCommonClientSurface,
+  recordCommitEvents,
+} from "../../../tests/commonClientContract.ts";
 import { createBrowserClient, createWorkerClient } from "./browserClient.ts";
 import type { CommonClient } from "../common/commonClient.ts";
 import type { TWorkerInMessage } from "./messages.ts";
@@ -109,38 +114,13 @@ describe("CommonClient contract (fake in-memory transport)", () => {
   it("exposes the full environment-agnostic surface", () => {
     const { client } = createClient();
     const common: CommonClient<TestAction, TestContext> = client;
-    for (const method of [
-      "ready",
-      "subscribeState",
-      "subscribeDerived",
-      "subscribeDispatched",
-      "subscribeDebugState",
-      "getState",
-      "getStateVersion",
-      "getDerived",
-      "getContext",
-      "getDebugState",
-      "dispatch",
-      "dispatchAsync",
-      "clearError",
-      "clearAllErrors",
-      "refresh",
-      "forceRefresh",
-      "forceRecomputeDerived",
-      "stop",
-    ] as const) {
-      expect(typeof common[method]).toBe("function");
-    }
+    expectCommonClientSurface(common);
   });
 
   it("delivers the commit snapshot with dispatched BEFORE derived BEFORE state", async () => {
     const { client } = createClient();
     const events: string[] = [];
-    client.subscribeDispatched((id) => {
-      events.push(`dispatched:${id}:${client.getState()[0]}`);
-    });
-    client.subscribeDerived((bytes) => events.push(`derived:${bytes[0]}`));
-    client.subscribeState((bytes) => events.push(`state:${bytes[0]}`));
+    recordCommitEvents(client, events);
 
     client.receive(readyMessage);
     events.length = 0;
@@ -152,6 +132,7 @@ describe("CommonClient contract (fake in-memory transport)", () => {
       dispatchedId: 42,
     });
 
+    expectCommitEventOrder(events, 42);
     expect(events).toEqual(["dispatched:42:9", "derived:7", "state:9"]);
     expect(client.getState()).toEqual(new Uint8Array([9, 9]));
     expect(client.getDerived()).toEqual(new Uint8Array([7]));

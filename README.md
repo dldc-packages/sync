@@ -44,11 +44,12 @@ what makes it "real time".
 
 ## API surface
 
-| Module              | Purpose                                                                                        |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| `@dldc/sync/shared` | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC)             |
-| `@dldc/sync/server` | `createStore` — the authoritative store with reducer + rsync + dispatch                        |
-| `@dldc/sync/client` | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
+| Module                   | Purpose                                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `@dldc/sync/shared`      | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC)             |
+| `@dldc/sync/server`      | `createStore` — the authoritative store with reducer + rsync + dispatch                        |
+| `@dldc/sync/client`      | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
+| `@dldc/sync/client/node` | `createNodeClient` — the same engine in-process, backed by filesystem storage                   |
 
 ## Getting started
 
@@ -244,6 +245,57 @@ worker.addEventListener("message", (event) => {
   if (event.data?.kind === "myapp:count-result") render(event.data.value);
 });
 ```
+
+### Client (Node)
+
+`@dldc/sync/client/node` runs the same engine **in-process** — no worker, no
+`postMessage`, no browser API — against filesystem storage. `NodeClient`
+implements the shared `CommonClient`, so subscriptions, `ready()`,
+`dispatchAsync` and the `subscribeDispatched` ordering behave exactly like the
+browser client. The same three-file model is used next to each other in
+`directory`: a meta JSON file (clientId, HLC, outbox, errors, saved context),
+the opaque state bytes, and the derived bytes. Writes are atomic (temp file +
+rename); a missing/corrupt meta file gets fresh bookkeeping and missing
+state/derived read as empty bytes.
+
+```ts
+import { createNodeClient } from "@dldc/sync/client/node";
+
+const client = createNodeClient<Action, Context>({
+  directory: "./.sync", // created if missing
+  stateFileName: "data.json",
+  metaFileName: "meta.json",
+  derivedFileName: "data.derived",
+  syncPath: (id) => `http://localhost:3000/api/client/${id}/sync`,
+  dispatchPath: (id) => `http://localhost:3000/api/client/${id}/dispatch`,
+  getReducer: async () => reducer,
+  getDerive: async () => derive,
+  getContext: (signal) => fetchMe(signal), // falls back to the saved context offline
+  getContextTimeoutMs: 3000,
+  sanitizeAction,
+  restoreAction,
+  sanitizeContext,
+  restoreContext,
+  onSessionExpired: () => process.exit(1), // 401: loops stop, ready/pending reject
+});
+
+await client.ready();
+client.subscribeState((bytes) => render(decode(bytes)));
+await client.dispatchAsync({ kind: "AddTodo", id: crypto.randomUUID(), text: "hi" });
+```
+
+Offline-first: the outbox and last known context persist in the meta file, so a
+new client on the same directory starts from the saved state even when the
+network is down, and queued actions flush when the server returns. In Node there
+is no page to reload, so `refresh()` and `forceRefresh()` **really refetch**:
+they abort the sync stream, clear the local committed state (and, for
+`forceRefresh`, the outbox and errors) and reconnect with an empty signature, so
+the server answers with a full `InitialPatch` instead of `UpToDate`. Pending
+`dispatchAsync` calls are rejected by a refresh.
+
+Supported model: **one `NodeClient` per directory per process**. Locking is an
+in-process promise mutex; it does not coordinate multiple clients or processes
+on the same directory.
 
 ## Derived data (local index / cache)
 

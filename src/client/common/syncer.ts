@@ -2,6 +2,16 @@ import { createQueue } from "../../shared/queue.ts";
 import type { ApiClient } from "./api.ts";
 import type { Store } from "./store.ts";
 
+export interface Syncer {
+  /**
+   * Resolves when the sync loop has fully stopped. Aborting the signal makes
+   * the underlying stream end; hosts that reconnect (the Node client) await
+   * this before resetting the in-memory server content, so no patch from the
+   * old connection can land afterwards.
+   */
+  done: Promise<void>;
+}
+
 export interface SyncerParams {
   apiClient: ApiClient;
   clientId: string;
@@ -16,11 +26,13 @@ export function createSyncer({
   signal,
   store,
   onPatchError,
-}: SyncerParams): void {
+}: SyncerParams): Syncer {
   const applyPatchQueue = createQueue(signal);
 
-  void runSyncLoop();
-  return;
+  const done = runSyncLoop().catch((err) => {
+    console.error("[syncer] sync loop stopped:", err);
+  });
+  return { done };
 
   async function runSyncLoop(): Promise<void> {
     for await (const message of apiClient.sync(signal, clientId, () => store.getServerState())) {
