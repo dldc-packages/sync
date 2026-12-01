@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { TFileSyncMessage } from "../shared/fileSync.ts";
-import { streamTransportWriteAll } from "../shared/stream.ts";
+import type { TFileSyncMessage } from "../../shared/fileSync.ts";
+import { streamTransportWriteAll } from "../../shared/stream.ts";
 import { createApiClient } from "./api.ts";
 import { UnauthorizedError } from "./errors.ts";
 import type { SanitizedAction } from "./storage.ts";

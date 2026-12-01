@@ -1,4 +1,4 @@
-import type { TRestoreAction } from "../shared/types.ts";
+import type { TRestoreAction } from "../../shared/types.ts";
 import type { SanitizedOutboxAction } from "./storage.ts";
 import type { OutboxAction } from "./types.ts";
 

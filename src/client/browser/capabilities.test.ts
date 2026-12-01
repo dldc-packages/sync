@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkCapabilities } from "./init.ts";
+import { checkCapabilities } from "./capabilities.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

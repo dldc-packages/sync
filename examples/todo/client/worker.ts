@@ -11,7 +11,7 @@ declare const self: DedicatedWorkerGlobalScope;
  *  - the same reducer, applied locally for instant optimistic updates
  *  - the sync loop (rsync) + the send loop (HTTP dispatch) to the server
  *
- * The main thread only talks to it via postMessage (through `createWorkerClient`).
+ * The main thread only talks to it via postMessage (through `createBrowserClient`).
  */
 const workerEngine = createWorkerEngine<Action, Context>({
   emit: (message, transfer) => self.postMessage(message, transfer),

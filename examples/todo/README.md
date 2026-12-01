@@ -24,7 +24,7 @@ todo/
 ├── index.html         # browser entry
 ├── vite.config.ts     # dev server; proxies /api to the Node server
 └── client/
-    ├── main.ts        # UI, talks to the worker via createWorkerClient
+    ├── main.ts        # UI, talks to the worker via createBrowserClient
     ├── worker.ts      # createWorkerEngine: local copy, reducer, sync + send loops
     └── style.css
 ```

@@ -1,11 +1,38 @@
-export { type ApiClient, type ApiClientParams, createApiClient } from "./api.ts";
-export { createDispatcher, type Dispatcher, type DispatcherParams } from "./dispatcher.ts";
-export { assertOk, UnauthorizedError } from "./errors.ts";
-export { checkCapabilities, init, type InitParams } from "./init.ts";
-export { createOutboxStore, type OutboxStore, type SetOutboxResult } from "./outbox.ts";
-export { createSender, type Sender, type SenderParams } from "./sender.ts";
+export { type ApiClient, type ApiClientParams, createApiClient } from "./common/api.ts";
 export {
-  createStorage,
+  createBrowserClient,
+  createWorkerClient,
+  forceServerReload,
+  type BrowserClient,
+  type TBrowserClientParams,
+  type TWorkerClientParams,
+  type WorkerClient,
+} from "./browser/browserClient.ts";
+export { checkCapabilities } from "./browser/capabilities.ts";
+export {
+  createClientState,
+  type ClientStateParams,
+  type PendingDispatch,
+  type ReadySnapshot,
+  type StateSnapshot,
+  type TClientState,
+} from "./common/clientState.ts";
+export type { CommonClient } from "./common/commonClient.ts";
+export { createDispatcher, type Dispatcher, type DispatcherParams } from "./common/dispatcher.ts";
+export {
+  createClientEngine,
+  type ClientEngine,
+  type ClientEngineParams,
+  type EngineReadySnapshot,
+} from "./common/engine.ts";
+export { assertOk, UnauthorizedError } from "./common/errors.ts";
+export { init, type EngineInit, type InitParams } from "./common/init.ts";
+export { withLock } from "./browser/lock.ts";
+export type { TWorkerInMessage, TWorkerOutMessage } from "./browser/messages.ts";
+export { createStorage } from "./browser/opfsStorage.ts";
+export { createOutboxStore, type OutboxStore, type SetOutboxResult } from "./common/outbox.ts";
+export { createSender, type Sender, type SenderParams } from "./common/sender.ts";
+export {
   type Bookkeeping,
   type SanitizedAction,
   type SanitizedContext,
@@ -14,7 +41,7 @@ export {
   type StorageParams,
   type StoredError,
   type TDebugState,
-} from "./storage.ts";
+} from "./common/storage.ts";
 export {
   createStore,
   loadInitial,
@@ -24,12 +51,11 @@ export {
   type Lock,
   type Store,
   type StoreParams,
-} from "./store.ts";
-export { createSyncer, type SyncerParams } from "./syncer.ts";
-export { type OutboxAction, type TWorkerInMessage, type TWorkerOutMessage } from "./types.ts";
-export { createWorkerClient, forceServerReload, type WorkerClient } from "./workerClient.ts";
+} from "./common/store.ts";
+export { createSyncer, type SyncerParams } from "./common/syncer.ts";
+export type { OutboxAction } from "./common/types.ts";
 export {
   createWorkerEngine,
   type TWorkerEngine,
   type TWorkerEngineParams,
-} from "./workerEngine.ts";
+} from "./browser/workerEngine.ts";

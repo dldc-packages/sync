@@ -44,11 +44,11 @@ what makes it "real time".
 
 ## API surface
 
-| Module              | Purpose                                                                            |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| `@dldc/sync/shared` | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC) |
-| `@dldc/sync/server` | `createStore` — the authoritative store with reducer + rsync + dispatch            |
-| `@dldc/sync/client` | `createWorkerEngine` (worker) + `createWorkerClient` (main thread)                 |
+| Module              | Purpose                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------- |
+| `@dldc/sync/shared` | Types + helpers shared by client & server (`TStoreReducer`, sanitize/restore, HLC)             |
+| `@dldc/sync/server` | `createStore` — the authoritative store with reducer + rsync + dispatch                        |
+| `@dldc/sync/client` | `createWorkerEngine` (worker) + `createBrowserClient` (main thread) + `CommonClient` interface |
 
 ## Getting started
 
@@ -146,8 +146,9 @@ encode/decode custom types).
 ### Client (browser)
 
 The client engine lives in a **Web Worker** (it owns the local copy in OPFS, the
-local reducer, and the sync/send loops). The main thread talks to it via a thin
-wrapper:
+local reducer, and the sync/send loops). The main thread talks to it through
+`createBrowserClient`, a thin wrapper over the shared `CommonClient` interface
+(`BrowserClient` adds the worker-specific `receive`).
 
 ```ts
 // worker.ts
@@ -189,11 +190,11 @@ defaults to `same-origin` while dispatch sends `include`).
 
 ```ts
 // main.ts
-import { createWorkerClient } from "@dldc/sync/client";
+import { createBrowserClient } from "@dldc/sync/client";
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
-const client = createWorkerClient<Action, Context>({
+const client = createBrowserClient<Action, Context>({
   // wire the transport yourself
   emit: (message) => worker.postMessage(message),
   sanitizeAction,
@@ -218,6 +219,9 @@ await client.dispatchAsync({ kind: "AddTodo", id: crypto.randomUUID(), text: "hi
 client.subscribeDispatched((id) => dropOverlay(id));
 await client.dispatchAsync({ kind: "AddTodo", id: crypto.randomUUID(), text: "hi" }, 1);
 ```
+
+`WorkerClient` and `createWorkerClient` remain exported as deprecated aliases
+of `BrowserClient` / `createBrowserClient`, so existing code keeps compiling.
 
 #### Run your own protocol on the same worker
 

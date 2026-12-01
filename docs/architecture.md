@@ -13,7 +13,7 @@ local changes on top of the last content the server sent.**
 ```
 ┌───────────────────────────────┐
 │  Main thread  (per tab)       │   UI, reads/writes the live snapshot
-│  createWorkerClient           │
+│  createBrowserClient          │
 └──────────────┬────────────────┘
                │ postMessage (zero-copy ArrayBuffer transfer)
 ┌──────────────▼────────────────┐
@@ -33,7 +33,19 @@ local changes on top of the last content the server sent.**
   reducer, and talks to the server.
 - **Main thread** is per tab. The worker sends it *snapshots* (already-computed
   bytes) and it sends the worker *actions* to dispatch. It never touches OPFS
-  or the server.
+  or the server. `createBrowserClient` implements the shared `CommonClient`
+  interface (`WorkerClient` / `createWorkerClient` remain deprecated aliases
+  for compatibility).
+
+The client code separates these concerns into two folders:
+
+- `src/client/common/` — environment-agnostic code: the `CommonClient` surface,
+  snapshot/subscription/ready/dispatch bookkeeping, the engine core, the storage
+  interface, store, outbox, sender, syncer, dispatcher, API client and init.
+  Storage, locking and the online check are injected.
+- `src/client/browser/` — browser-only code: the OPFS storage implementation,
+  the `navigator.locks` wrapper, capability checks, the worker engine and the
+  `createBrowserClient` postMessage transport.
 
 ## The data model
 
@@ -98,11 +110,12 @@ corresponds to a different content than the live state.
 
 ## Storage & locking
 
-Three files under OPFS. `Storage` (`src/client/storage.ts`) is a deliberately
-**dumb, lock-free** file layer — it just reads and writes the three files. All
+Three files under OPFS. `Storage` (`src/client/common/storage.ts`) is a
+deliberately **dumb, lock-free** file layer — it just reads and writes the three
+files (the browser implementation is `src/client/browser/opfsStorage.ts`). All
 locking and consistency decisions live one level up, in the **store**
-(`src/client/store.ts`), which owns the OPFS lock and composes the three files
-into consistent transactions.
+(`src/client/common/store.ts`), which owns the OPFS lock and composes the three
+files into consistent transactions.
 
 | File                | Contents                                         |
 | ------------------- | ------------------------------------------------ |
@@ -111,9 +124,10 @@ into consistent transactions.
 | `derivedFileName`   | the derived of the committed server content      |
 
 Every read-modify-write of these files happens inside the store's
-`withLock(opfsLockName, …)` (`src/client/store.ts`, acquired through
-`navigator.locks`, `src/client/lock.ts`), so concurrent tabs serialize instead
-of corrupt each other.
+`withLock(opfsLockName, …)` (`src/client/common/store.ts`, acquired through
+`navigator.locks`, `src/client/browser/lock.ts`), so concurrent tabs serialize
+instead of corrupt each other. The lock is injected into the store, so the same
+transaction logic runs with any host-provided lock.
 
 The important invariant: **state file and derived file are always for the same
 `serverVersion`.** The store writes them in one critical section
@@ -123,7 +137,7 @@ on disk is harmless: it is recomputed from the committed content on startup.
 
 ## The rebase
 
-The store keeps two pairs in memory (`src/client/store.ts`):
+The store keeps two pairs in memory (`src/client/common/store.ts`):
 
 ```
 serverState     ← committed content        (last version the server sent)
@@ -151,7 +165,7 @@ This is why the reducer must be derived-aware. For an empty outbox,
 ### Startup
 
 1. `init` creates the `Storage` and reads the state, derived and meta files
-   (`loadInitial`, `src/client/store.ts` — the store owns this lock too).
+   (`loadInitial`, `src/client/common/store.ts` — the store owns this lock too).
 2. `createStore` recomputes `serverDerived = derive(state, savedDerived)` — always
    recomputed; the saved file is just a hint/diff base.
 3. `initialLocal = rebase(state, outbox, serverDerived)`.
@@ -177,7 +191,7 @@ This is why the reducer must be derived-aware. For an empty outbox,
 
 ### Send / ack
 
-The sender (`src/client/sender.ts`) is an independent loop. Under a *separate*
+The sender (`src/client/common/sender.ts`) is an independent loop. Under a *separate*
 `sendLockName` it takes the first unsent outbox entry, POSTs it to `/dispatch`,
 marks it `sent`. The server dedups by `ts` anyway. Entries are dropped only when
 the server acknowledges them through the sync channel.

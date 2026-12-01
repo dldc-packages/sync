@@ -1,4 +1,4 @@
-import type { SanitizedAction, SanitizedContext, StoredError } from "./storage.ts";
+import type { SanitizedAction, SanitizedContext, StoredError } from "../common/storage.ts";
 
 export type TWorkerInMessage =
   | { kind: "Dispatch"; action: SanitizedAction; id?: number; ack?: boolean }
@@ -35,9 +35,3 @@ export type TWorkerOutMessage =
    * when it receives `SessionExpired` before being ready.
    */
   | { kind: "InitFailed"; error: string };
-
-/** One entry of the outbox, restored to the app's `Action` type. */
-export interface OutboxAction<Action> {
-  ts: string;
-  action: Action;
-}

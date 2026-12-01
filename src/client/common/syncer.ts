@@ -1,4 +1,4 @@
-import { createQueue } from "../shared/queue.ts";
+import { createQueue } from "../../shared/queue.ts";
 import type { ApiClient } from "./api.ts";
 import type { Store } from "./store.ts";
 

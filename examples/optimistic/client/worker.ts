@@ -10,7 +10,7 @@ declare const self: DedicatedWorkerGlobalScope;
  *  - the same reducer, applied locally for instant updates
  *  - the sync loop (rsync) + the send loop (HTTP dispatch) to the server
  *
- * The main thread talks to it via postMessage (through `createWorkerClient`).
+ * The main thread talks to it via postMessage (through `createBrowserClient`).
  * This file is identical to the todo example's — the optimistic logic lives on
  * the main thread in `./main.ts`.
  */

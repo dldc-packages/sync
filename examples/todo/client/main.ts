@@ -1,11 +1,11 @@
-import { createWorkerClient } from "../../../src/client.ts";
+import { createBrowserClient } from "../../../src/client.ts";
 import type { Action, Context, TodoDerived, TodoState } from "../shared.ts";
 
 const worker = new Worker(new URL("./worker.ts", import.meta.url), {
   type: "module",
 });
 
-const client = createWorkerClient<Action, Context>({
+const client = createBrowserClient<Action, Context>({
   emit: (message) => worker.postMessage(message),
   sanitizeAction: (action) => action,
   restoreContext: (data) => data as Context,

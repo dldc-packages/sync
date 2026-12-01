@@ -3,7 +3,7 @@ import type { ApiClient } from "./api.ts";
 import { UnauthorizedError } from "./errors.ts";
 import { createSender } from "./sender.ts";
 import type { SanitizedOutboxAction } from "./storage.ts";
-import type { Store } from "./store.ts";
+import type { Lock, Store } from "./store.ts";
 
 const outboxAction: SanitizedOutboxAction = {
   ts: "ts-1",
@@ -11,14 +11,8 @@ const outboxAction: SanitizedOutboxAction = {
   sent: false,
 };
 
-/** The real `withLock` uses `navigator.locks`; stub it as a pass-through. */
-function stubNavigatorLocks(): void {
-  vi.stubGlobal("navigator", {
-    locks: {
-      request: async (_name: string, _opts: unknown, fn: () => Promise<unknown>) => fn(),
-    },
-  });
-}
+/** The browser `Lock` lives in `the injected lock`; tests inject a pass-through. */
+const passThroughLock: Lock = (_name, fn) => fn();
 
 type GetNextUnsent = Store["getNextUnsent"];
 type MarkOutboxAsSent = Store["markOutboxAsSent"];
@@ -75,6 +69,7 @@ function makeSender(deps: TestDeps): void {
     onExhausted: deps.onExhausted,
     onUnauthorized: deps.onUnauthorized,
     sendLockName: "send",
+    lock: passThroughLock,
   });
 }
 
@@ -85,7 +80,6 @@ afterEach(() => {
 
 describe("createSender", () => {
   it("sends the first unsent outbox action and marks it as sent", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({
       getNextUnsent: vi
@@ -107,7 +101,6 @@ describe("createSender", () => {
   });
 
   it("does not send anything when the outbox is empty", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({ getNextUnsent: vi.fn<GetNextUnsent>(async () => null) });
     makeSender(deps);
@@ -120,7 +113,6 @@ describe("createSender", () => {
   });
 
   it("retries with backoff on failure, then succeeds", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({
       getNextUnsent: vi
@@ -146,7 +138,6 @@ describe("createSender", () => {
   });
 
   it("reports onExhausted after reaching the max attempts", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({
       getNextUnsent: vi
@@ -170,7 +161,6 @@ describe("createSender", () => {
   });
 
   it("calls onUnauthorized and stops on an unauthorized error", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({
       getNextUnsent: vi.fn<GetNextUnsent>(async () => outboxAction),
@@ -189,7 +179,6 @@ describe("createSender", () => {
   });
 
   it("does not start sending when already aborted", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps();
     deps.signal = AbortSignal.abort();
@@ -202,7 +191,6 @@ describe("createSender", () => {
   });
 
   it("wake() restarts the loop after it stopped on an empty outbox", async () => {
-    stubNavigatorLocks();
     vi.useFakeTimers();
     const deps = makeDeps({
       getNextUnsent: vi
@@ -219,6 +207,7 @@ describe("createSender", () => {
       onExhausted: deps.onExhausted,
       onUnauthorized: deps.onUnauthorized,
       sendLockName: "send",
+      lock: passThroughLock,
     });
     await vi.advanceTimersByTimeAsync(0);
     expect(deps.dispatchAction).not.toHaveBeenCalled();

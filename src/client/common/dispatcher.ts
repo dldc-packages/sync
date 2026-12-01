@@ -1,4 +1,4 @@
-import { createQueue } from "../shared/queue.ts";
+import { createQueue } from "../../shared/queue.ts";
 import type { SanitizedAction } from "./storage.ts";
 import type { Sender } from "./sender.ts";
 import type { Store } from "./store.ts";
@@ -33,7 +33,7 @@ export function createDispatcher({
   function dispatch(action: SanitizedAction, dispatchId?: number): Promise<boolean> {
     return dispatchQueue.run(async () => {
       try {
-        // The store owns the OPFS lock: it mints the HLC timestamp, appends to
+        // The store owns the storage lock: it mints the HLC timestamp, appends to
         // the outbox, persists everything, and updates the local (optimistic)
         // state in one transaction.
         await store.dispatch(action, dispatchId);

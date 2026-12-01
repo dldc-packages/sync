@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { diff, signature } from "@dldc/librsync";
-import type { TDerive, TStoreReducer } from "../shared/types.ts";
+import type { TDerive, TStoreReducer } from "../../shared/types.ts";
 import type { Bookkeeping, SanitizedOutboxAction, Storage } from "./storage.ts";
 import { createStore } from "./store.ts";
 
@@ -71,7 +71,7 @@ const plainReducer: TStoreReducer<Action, Context> = (file, _ctx, action) => {
 const EMPTY = new Uint8Array(0);
 
 // A lock that just runs the function — the store's lock ownership is what we
-// exercise; the mutual exclusion across tabs is `navigator.locks`, not testable here.
+// exercise; the mutual exclusion across tabs is `the injected lock`, not testable here.
 const passThroughLock = <T>(_name: string, fn: () => Promise<T>): Promise<T> => fn();
 
 const sanitizedOf = (action: Action, n: number): SanitizedOutboxAction => ({
@@ -189,7 +189,7 @@ function makeStore(opts: {
   };
 }
 
-describe("createStore (owns the OPFS lock)", () => {
+describe("createStore (owns the storage lock)", () => {
   it("derives the initial derived from the state and replays the outbox on top", () => {
     const initialState = encode<TestState>({ items: [{ id: "a", done: true }] });
     const { store } = makeStore({
@@ -255,7 +255,7 @@ describe("createStore (owns the OPFS lock)", () => {
     const patch = diff(signature(serverOld), serverNew);
     await store.applyPatch("v1", patch, lastTs);
 
-    // the OPFS state file is patched into the new content
+    // the storage state file is patched into the new content
     expect((await storage.readState()).toString()).toBe(serverNew.toString());
     expect(store.getServerState().toString()).toBe(serverNew.toString());
     expect(meta.serverVersion).toBe("v1");

@@ -1,9 +1,8 @@
 import { apply } from "@dldc/librsync";
 import "temporal-polyfill/global";
-import { isDerivedResult, unwrapReducerState } from "../shared/derived.ts";
-import { compareHLC, createHLC, parseHLC, serializeHLC } from "../shared/hlc.ts";
-import type { TDerive, TRestoreAction, TStoreReducer } from "../shared/types.ts";
-import { withLock } from "./lock.ts";
+import { isDerivedResult, unwrapReducerState } from "../../shared/derived.ts";
+import { compareHLC, createHLC, parseHLC, serializeHLC } from "../../shared/hlc.ts";
+import type { TDerive, TRestoreAction, TStoreReducer } from "../../shared/types.ts";
 import { createOutboxStore } from "./outbox.ts";
 import type {
   SanitizedAction,
@@ -23,10 +22,13 @@ import type { OutboxAction } from "./types.ts";
  */
 const EMPTY_DERIVED = new Uint8Array(0);
 
-/** A lock acquisition function. Defaults to `navigator.locks` (see `lock.ts`). */
+/**
+ * A lock acquisition function. The browser supplies `the injected lock` (see
+ * `lock.ts`); other environments inject their own implementation.
+ */
 export type Lock = <T>(name: string, fn: () => Promise<T>) => Promise<T>;
 
-/** Everything loaded from OPFS at boot (see `loadInitial`). */
+/** Everything loaded from storage at boot (see `loadInitial`). */
 export interface InitialLoad {
   context: SanitizedContext | null;
   outbox: SanitizedOutboxAction[];
@@ -50,7 +52,7 @@ export interface Store {
   getState(): Uint8Array;
   getDerived(): Uint8Array;
 
-  // Transactions — each acquires the OPFS lock itself and keeps the state,
+  // Transactions — each acquires the storage lock itself and keeps the state,
   // derived and meta files consistent (same critical section).
   dispatch(action: SanitizedAction, dispatchId?: number): Promise<DispatchResult>;
   applyPatch(
@@ -87,8 +89,8 @@ export interface StoreParams<Action, Context> {
   initialDerived: Uint8Array;
   storage: Storage;
   opfsLockName: string;
-  /** Lock implementation; defaults to `navigator.locks`. Injectable for tests. */
-  lock?: Lock;
+  /** Lock implementation injected by the host environment. */
+  lock: Lock;
   restoreAction: TRestoreAction<Action>;
   reducer: TStoreReducer<Action, Context>;
   derive: TDerive;
@@ -98,7 +100,7 @@ export interface StoreParams<Action, Context> {
 }
 
 /**
- * The store is the single owner of the OPFS lock. It composes the raw
+ * The store is the single owner of the storage lock. It composes the raw
  * `Storage` into consistent transactions: state, derived and bookkeeping are
  * updated together inside one `withLock` acquisition, so a racing tab's patch
  * can never land between the state and derived writes on disk.
@@ -111,7 +113,7 @@ export function createStore<Action, Context>({
   initialDerived,
   storage,
   opfsLockName,
-  lock = withLock,
+  lock,
   restoreAction,
   reducer,
   derive,
@@ -253,7 +255,7 @@ export function createStore<Action, Context>({
   /**
    * Compute the derived for `content` (incrementally from the current value),
    * persist it, and update the in-memory `serverDerived`. Must be called inside
-   * the OPFS lock, right next to the state write.
+   * the storage lock, right next to the state write.
    */
   async function persistDerived(content: Uint8Array): Promise<void> {
     serverDerived = derive(content, serverDerived);
@@ -399,7 +401,7 @@ export function createStore<Action, Context>({
    * when the persisted derived has drifted and no content change will
    * self-heal it.
    *
-   * Runs under the OPFS lock so the state + derived pair on disk stays consistent.
+   * Runs under the storage lock so the state + derived pair on disk stays consistent.
    * If another tab has advanced the committed content since our last refresh,
    * that fresh state is derived from (and adopted) instead of our stale mirror.
    */
@@ -498,13 +500,17 @@ export function createStore<Action, Context>({
 }
 
 /**
- * Boot-time read of the three OPFS files under the lock, returning a coherent
+ * Boot-time read of the three storage files under the lock, returning a coherent
  * snapshot (meta + state + derived of the same content version). Runs before the
  * store exists (the store is constructed from its result), so it lives here,
  * in the module that owns the lock.
  */
-export async function loadInitial(storage: Storage, opfsLockName: string): Promise<InitialLoad> {
-  return withLock(opfsLockName, async () => {
+export async function loadInitial(
+  storage: Storage,
+  lock: Lock,
+  opfsLockName: string,
+): Promise<InitialLoad> {
+  return lock(opfsLockName, async () => {
     const meta = await storage.readMeta();
     return {
       context: meta.context,
@@ -521,10 +527,11 @@ export async function loadInitial(storage: Storage, opfsLockName: string): Promi
 /** Persist the context so it can be used on the next offline startup. */
 export async function saveContext(
   storage: Storage,
+  lock: Lock,
   opfsLockName: string,
   context: SanitizedContext,
 ): Promise<void> {
-  return withLock(opfsLockName, async () => {
+  return lock(opfsLockName, async () => {
     const meta = await storage.readMeta();
     meta.context = context;
     await storage.writeMeta(meta);

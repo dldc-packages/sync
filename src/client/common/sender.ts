@@ -1,8 +1,7 @@
 import type { ApiClient } from "./api.ts";
 import { UnauthorizedError } from "./errors.ts";
-import { withLock } from "./lock.ts";
 import type { SanitizedOutboxAction } from "./storage.ts";
-import type { Store } from "./store.ts";
+import type { Lock, Store } from "./store.ts";
 
 export interface Sender {
   /** Wake up the send loop (e.g. after a dispatch added to the outbox). */
@@ -17,6 +16,8 @@ export interface SenderParams {
   onExhausted: (sanitizedOutboxAction: SanitizedOutboxAction) => void;
   onUnauthorized?: () => void;
   sendLockName: string;
+  /** Lock implementation injected by the host environment. */
+  lock: Lock;
 }
 
 const BACKOFF_BASE_DELAY = 1000;
@@ -29,14 +30,14 @@ const BACKOFF_MAX_ATTEMPTS = 10;
  *
  * Each iteration:
  * - Acquire send lock
- * - Ask the store for the first unsent outbox action (from OPFS, under the
- *   OPFS lock which the store owns)
+ * - Ask the store for the first unsent outbox action (from storage, under the
+ *   storage lock which the store owns)
  * - If none, stop (the loop will be restarted by `wake()`)
  * - Send it via HTTP with retry + exponential backoff (inside the lock)
- * - On success: mark as sent in OPFS (via the store), continue to next
+ * - On success: mark as sent in storage (via the store), continue to next
  * - On exhaustion (max attempts): skip this action, log, continue to next
  *
- * The `sent` boolean lives on the outbox action in OPFS, so it's shared across
+ * The `sent` boolean lives on the outbox action in storage, so it's shared across
  * tabs — no double-sending. It persists across restarts: if an action was sent
  * (HTTP 200) but not yet acked by sync, the sender won't re-send it on restart.
  * The server's `updateClientLastApplied` dedups in case of re-send anyway.
@@ -49,6 +50,7 @@ export function createSender({
   store,
   signal,
   sendLockName,
+  lock,
 }: SenderParams): Sender {
   let loopRunning = false;
 
@@ -65,9 +67,7 @@ export function createSender({
 
   async function sendLoop(): Promise<void> {
     while (!signal.aborted) {
-      const result = await withLock(sendLockName, () =>
-        sendWithRetry(clientId, signal, onExhausted),
-      );
+      const result = await lock(sendLockName, () => sendWithRetry(clientId, signal, onExhausted));
       if (!result.shouldContinue) break;
     }
     loopRunning = false;
